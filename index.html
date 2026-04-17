@@ -636,30 +636,30 @@ function showToast(msg) {
 }
 
 function loadExample() {
-  inputEl.value = `# Deploy Complete 🚀
+  inputEl.value = `# Project Update
 
-**Environment:** US STG
-**Date:** ${new Date().toLocaleDateString()}
+**Status:** In Progress
+**Due:** ${new Date(Date.now() + 7 * 864e5).toLocaleDateString()}
 
-## Changes Deployed
+## What's done
 
-- Config Studio backend container
-- AppGateway routing rules updated
-- Management CAE backend pool restored
+- Initial research completed
+- Design reviewed and approved
+- Dev environment set up
 
-## Validation Steps
+## Next steps
 
-1. Check _health endpoint_ is responding
-2. Verify \`configstudio-stg\` listener active
-3. Test [AppGateway](https://portal.azure.com) routing
+1. Implement _core feature_
+2. Write tests for \`main module\`
+3. Review with team on [Notion](https://notion.so)
 
-> All services confirmed healthy after deploy.
+> Blocked on external API access — waiting on credentials.
 
 \`\`\`
-tofu apply -var-file=config/stg/config.tfvars
+npm run build && npm test
 \`\`\`
 
-~~Old deployment approach deprecated~~`;
+~~Old approach scrapped after review~~`;
   update();
 }
 
