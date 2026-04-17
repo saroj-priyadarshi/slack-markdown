@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slackdown — Markdown to Slack</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #1a1d21;
+      --surface: #222529;
+      --surface2: #2c2f33;
+      --border: #383b40;
+      --text: #d1d2d3;
+      --text-dim: #8d9096;
+      --accent: #4a90d9;
+      --accent-hover: #5ba3ec;
+      --green: #2bac76;
+      --green-hover: #35c98b;
+      --slack-purple: #611f69;
+      --slack-aubergine: #4a154b;
+      --radius: 8px;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--slack-aubergine);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      flex-shrink: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.3px;
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: #fff;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+
+    .btn-ghost {
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.2); }
+
+    .btn-primary {
+      background: var(--green);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--green-hover); }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-accent:hover { background: var(--accent-hover); }
+
+    /* Main layout */
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      gap: 0;
+    }
+
+    /* Panels */
+    .panel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .panel + .panel {
+      border-left: 1px solid var(--border);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .panel-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .panel-label .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .dot-md { background: #e8b400; }
+    .dot-slack { background: #4a90d9; }
+    .dot-preview { background: var(--green); }
+
+    .panel-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 5px;
+    }
+
+    textarea {
+      flex: 1;
+      resize: none;
+      background: var(--surface2);
+      color: var(--text);
+      border: none;
+      outline: none;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      tab-size: 2;
+    }
+    textarea::placeholder { color: var(--text-dim); }
+
+    .output-area {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--surface2);
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+    }
+
+    /* Tabs for right panel */
+    .tabs {
+      display: flex;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab {
+      padding: 9px 16px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text-dim);
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* Slack preview styles */
+    .slack-preview {
+      flex: 1;
+      overflow-y: auto;
+      background: #1a1d21;
+      padding: 16px;
+      display: none;
+    }
+    .slack-preview.visible { display: block; }
+
+    .slack-message {
+      background: #222529;
+      border-radius: 8px;
+      padding: 12px 16px;
+      border: 1px solid #383b40;
+    }
+
+    .slack-message-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .slack-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      background: var(--slack-aubergine);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .slack-name {
+      font-weight: 700;
+      font-size: 14px;
+      color: #d1d2d3;
+    }
+
+    .slack-time {
+      font-size: 11px;
+      color: #8d9096;
+    }
+
+    .slack-body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #d1d2d3;
+      padding-left: 44px;
+    }
+
+    .slack-body strong { font-weight: 700; }
+    .slack-body em { font-style: italic; }
+    .slack-body del { text-decoration: line-through; }
+    .slack-body a { color: #4a90d9; text-decoration: none; }
+    .slack-body a:hover { text-decoration: underline; }
+    .slack-body code {
+      background: #2c2f33;
+      border: 1px solid #383b40;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #e8b400;
+    }
+    .slack-body pre {
+      background: #1a1d21;
+      border: 1px solid #383b40;
+      border-left: 3px solid #4a90d9;
+      border-radius: 4px;
+      padding: 10px 12px;
+      margin: 6px 0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .slack-body pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--text);
+    }
+    .slack-body blockquote {
+      border-left: 3px solid #4a90d9;
+      margin: 4px 0;
+      padding-left: 10px;
+      color: #8d9096;
+    }
+
+    /* Stats bar */
+    .stats {
+      display: flex;
+      gap: 16px;
+      padding: 6px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    /* Copy toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--green);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    Slackdown
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-ghost" onclick="clearAll()">Clear</button>
+    <button class="btn btn-ghost" onclick="loadExample()">Example</button>
+    <button class="btn btn-primary" onclick="copyOutput()">⬆ Copy Slack</button>
+  </div>
+</header>
+
+<div class="main">
+  <!-- Input panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-label">
+        <span class="dot dot-md"></span>
+        Markdown Input
+      </span>
+      <div class="panel-actions">
+        <button class="btn btn-ghost btn-sm" onclick="pasteClipboard()">Paste</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('file-input').click()">Upload</button>
+        <input type="file" id="file-input" accept=".md,.txt" style="display:none" onchange="uploadFile(event)">
+      </div>
+    </div>
+    <textarea id="input" placeholder="Type or paste your Markdown here...
+
+# Heading
+**Bold text** and _italic text_
+~~strikethrough~~
+[Link text](https://example.com)
+- List item one
+- List item two
+\`inline code\`
+\`\`\`
+code block
+\`\`\`
+> Blockquote"></textarea>
+    <div class="stats" id="input-stats">
+      <span id="char-count">0 chars</span>
+      <span id="line-count">0 lines</span>
+      <span id="word-count">0 words</span>
+    </div>
+  </div>
+
+  <!-- Output panel -->
+  <div class="panel">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('mrkdwn', this)">mrkdwn</div>
+      <div class="tab" onclick="switchTab('preview', this)">Preview</div>
+    </div>
+
+    <!-- mrkdwn output -->
+    <div id="tab-mrkdwn" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+      <div class="panel-header">
+        <span class="panel-label">
+          <span class="dot dot-slack"></span>
+          Slack mrkdwn
+        </span>
+        <div class="panel-actions">
+          <button class="btn btn-accent btn-sm" onclick="copyOutput()">Copy</button>
+        </div>
+      </div>
+      <div class="output-area" id="output"></div>
+    </div>
+
+    <!-- Slack preview -->
+    <div id="tab-preview" style="display:none; flex-direction:column; flex:1; overflow:hidden;">
+      <div class="panel-header">
+        <span class="panel-label">
+          <span class="dot dot-preview"></span>
+          Slack Preview
+        </span>
+      </div>
+      <div class="slack-preview visible" id="preview">
+        <div class="slack-message">
+          <div class="slack-message-meta">
+            <div class="slack-avatar">SP</div>
+            <div>
+              <span class="slack-name">Saroj Priyadarshi</span>
+              <span class="slack-time" id="preview-time"></span>
+            </div>
+          </div>
+          <div class="slack-body" id="preview-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <span id="out-char-count">0 chars</span>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied to clipboard!</div>
+
+<script>
+// ── Markdown → Slack mrkdwn converter ──────────────────────────────────────
+
+function markdownToSlack(md) {
+  if (!md.trim()) return '';
+
+  const placeholders = [];
+  const ph = (str) => {
+    const id = `\x00${placeholders.length}\x00`;
+    placeholders.push(str);
+    return id;
+  };
+  const restore = (str) => str.replace(/\x00(\d+)\x00/g, (_, i) => placeholders[i]);
+
+  let text = md;
+
+  // Protect fenced code blocks
+  text = text.replace(/```([\w]*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    ph('```' + code.trim() + '```'));
+
+  // Protect inline code
+  text = text.replace(/`([^`\n]+)`/g, (_, code) => ph('`' + code + '`'));
+
+  // Headers → *bold*
+  text = text.replace(/^#{1,6}\s+(.+)$/gm, (_, t) => `*${t.trim()}*`);
+
+  // Bold: **text** or __text__
+  text = text.replace(/\*\*(.+?)\*\*/gs, '*$1*');
+  text = text.replace(/__(.+?)__/gs, '*$1*');
+
+  // Italic: *text* → _text_ (avoid already-converted *bold*)
+  text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '_$1_');
+
+  // Strikethrough: ~~text~~ → ~text~
+  text = text.replace(/~~(.+?)~~/g, '~$1~');
+
+  // Links: [text](url) → <url|text>
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<$2|$1>');
+
+  // Unordered lists
+  text = text.replace(/^[ \t]*[-*+]\s+(.+)$/gm, '• $1');
+
+  // Horizontal rules → blank line
+  text = text.replace(/^[-*_]{3,}$/gm, '');
+
+  // Blockquotes — Slack supports > natively, keep as-is
+
+  // Collapse 3+ blank lines to 2
+  text = text.replace(/\n{3,}/g, '\n\n');
+
+  return restore(text.trim());
+}
+
+// ── Markdown → HTML preview ─────────────────────────────────────────────────
+
+function markdownToHtml(md) {
+  if (!md.trim()) return '';
+  let text = md;
+
+  const placeholders = [];
+  const ph = (str) => { const id = `\x00${placeholders.length}\x00`; placeholders.push(str); return id; };
+  const restore = (str) => str.replace(/\x00(\d+)\x00/g, (_, i) => placeholders[i]);
+
+  // Code blocks
+  text = text.replace(/```[\w]*\n?([\s\S]*?)```/g, (_, code) =>
+    ph(`<pre><code>${escHtml(code.trim())}</code></pre>`));
+
+  // Inline code
+  text = text.replace(/`([^`\n]+)`/g, (_, c) => ph(`<code>${escHtml(c)}</code>`));
+
+  // Headers
+  for (let h = 6; h >= 1; h--) {
+    const re = new RegExp(`^#{${h}}\\s+(.+)$`, 'gm');
+    text = text.replace(re, (_, t) => `<strong>${t.trim()}</strong>`);
+  }
+
+  // Bold
+  text = text.replace(/\*\*(.+?)\*\*/gs, '<strong>$1</strong>');
+  text = text.replace(/__(.+?)__/gs, '<strong>$1</strong>');
+
+  // Italic
+  text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+  text = text.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em>$1</em>');
+
+  // Strikethrough
+  text = text.replace(/~~(.+?)~~/g, '<del>$1</del>');
+
+  // Links
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+
+  // Unordered lists (simple single-level)
+  text = text.replace(/((?:^[ \t]*[-*+]\s+.+\n?)+)/gm, (block) => {
+    const items = block.trim().split('\n').map(l => `<li>${l.replace(/^[ \t]*[-*+]\s+/, '')}</li>`).join('');
+    return `<ul style="padding-left:20px;margin:4px 0">${items}</ul>`;
+  });
+
+  // Ordered lists
+  text = text.replace(/((?:^\d+\.\s+.+\n?)+)/gm, (block) => {
+    const items = block.trim().split('\n').map(l => `<li>${l.replace(/^\d+\.\s+/, '')}</li>`).join('');
+    return `<ol style="padding-left:20px;margin:4px 0">${items}</ol>`;
+  });
+
+  // Blockquotes
+  text = text.replace(/^>\s?(.+)$/gm, '<blockquote>$1</blockquote>');
+
+  // Horizontal rules
+  text = text.replace(/^[-*_]{3,}$/gm, '<hr style="border-color:#383b40;margin:8px 0">');
+
+  // Paragraphs / newlines
+  text = text.replace(/\n\n/g, '</p><p style="margin:6px 0">');
+  text = text.replace(/\n/g, '<br>');
+  text = `<p style="margin:0">${text}</p>`;
+
+  return restore(text);
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+
+const inputEl   = document.getElementById('input');
+const outputEl  = document.getElementById('output');
+const previewEl = document.getElementById('preview-body');
+const toastEl   = document.getElementById('toast');
+
+let currentTab = 'mrkdwn';
+
+function update() {
+  const md = inputEl.value;
+  const slack = markdownToSlack(md);
+
+  outputEl.textContent = slack;
+
+  if (currentTab === 'preview') {
+    previewEl.innerHTML = markdownToHtml(md);
+  }
+
+  // Stats
+  const chars = md.length;
+  const lines = md ? md.split('\n').length : 0;
+  const words = md.trim() ? md.trim().split(/\s+/).length : 0;
+  document.getElementById('char-count').textContent = `${chars} chars`;
+  document.getElementById('line-count').textContent = `${lines} lines`;
+  document.getElementById('word-count').textContent = `${words} words`;
+  document.getElementById('out-char-count').textContent = `${slack.length} chars output`;
+}
+
+function switchTab(tab, el) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-mrkdwn').style.display = tab === 'mrkdwn' ? 'flex' : 'none';
+  document.getElementById('tab-preview').style.display = tab === 'preview' ? 'flex' : 'none';
+  if (tab === 'preview') previewEl.innerHTML = markdownToHtml(inputEl.value);
+}
+
+function copyOutput() {
+  const text = outputEl.textContent;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard!'));
+}
+
+function uploadFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { inputEl.value = ev.target.result; update(); };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+async function pasteClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    inputEl.value = text;
+    update();
+  } catch { inputEl.focus(); }
+}
+
+function clearAll() {
+  inputEl.value = '';
+  update();
+  inputEl.focus();
+}
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  setTimeout(() => toastEl.classList.remove('show'), 2000);
+}
+
+function loadExample() {
+  inputEl.value = `# Deploy Complete 🚀
+
+**Environment:** US STG
+**Date:** ${new Date().toLocaleDateString()}
+
+## Changes Deployed
+
+- Config Studio backend container
+- AppGateway routing rules updated
+- Management CAE backend pool restored
+
+## Validation Steps
+
+1. Check _health endpoint_ is responding
+2. Verify \`configstudio-stg\` listener active
+3. Test [AppGateway](https://portal.azure.com) routing
+
+> All services confirmed healthy after deploy.
+
+\`\`\`
+tofu apply -var-file=config/stg/config.tfvars
+\`\`\`
+
+~~Old deployment approach deprecated~~`;
+  update();
+}
+
+// Preview time
+document.getElementById('preview-time').textContent =
+  new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// Keyboard shortcut: Cmd+Enter to copy
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') copyOutput();
+});
+
+inputEl.addEventListener('dragover', (e) => { e.preventDefault(); inputEl.style.outline = '2px solid var(--accent)'; });
+inputEl.addEventListener('dragleave', () => { inputEl.style.outline = ''; });
+inputEl.addEventListener('drop', (e) => {
+  e.preventDefault();
+  inputEl.style.outline = '';
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { inputEl.value = ev.target.result; update(); };
+  reader.readAsText(file);
+});
+
+inputEl.addEventListener('input', update);
+update();
+</script>
+</body>
+</html>
