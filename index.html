@@ -472,15 +472,15 @@ function markdownToSlack(md) {
   // Protect inline code
   text = text.replace(/`([^`\n]+)`/g, (_, code) => ph('`' + code + '`'));
 
-  // Headers → *bold*
-  text = text.replace(/^#{1,6}\s+(.+)$/gm, (_, t) => `*${t.trim()}*`);
+  // Headers → *bold* (placeholdered so italic step won't re-match)
+  text = text.replace(/^#{1,6}\s+(.+)$/gm, (_, t) => ph(`*${t.trim()}*`));
 
-  // Bold: **text** or __text__
-  text = text.replace(/\*\*(.+?)\*\*/gs, '*$1*');
-  text = text.replace(/__(.+?)__/gs, '*$1*');
+  // Bold: **text** or __text__ — placeholder immediately so italic step can't re-match
+  text = text.replace(/\*\*(.+?)\*\*/gs, (_, t) => ph('*' + t + '*'));
+  text = text.replace(/__(.+?)__/gs, (_, t) => ph('*' + t + '*'));
 
-  // Italic: *text* → _text_ (avoid already-converted *bold*)
-  text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '_$1_');
+  // Italic: *text* → _text_ (bold is safely in placeholders now)
+  text = text.replace(/\*([^*\n]+)\*/g, '_$1_');
 
   // Strikethrough: ~~text~~ → ~text~
   text = text.replace(/~~(.+?)~~/g, '~$1~');
