@@ -502,60 +502,53 @@ function markdownToSlack(md) {
   return restore(text.trim());
 }
 
-// ── Markdown → HTML preview ─────────────────────────────────────────────────
+// ── Slack mrkdwn → HTML preview (renders what Slack actually shows) ──────────
 
-function markdownToHtml(md) {
-  if (!md.trim()) return '';
-  let text = md;
+function slackMrkdwnToHtml(mrkdwn) {
+  if (!mrkdwn.trim()) return '';
+  let text = mrkdwn;
 
   const placeholders = [];
   const ph = (str) => { const id = `\x00${placeholders.length}\x00`; placeholders.push(str); return id; };
   const restore = (str) => str.replace(/\x00(\d+)\x00/g, (_, i) => placeholders[i]);
 
-  // Code blocks
-  text = text.replace(/```[\w]*\n?([\s\S]*?)```/g, (_, code) =>
+  // Code blocks: ```code```
+  text = text.replace(/```([\s\S]*?)```/g, (_, code) =>
     ph(`<pre><code>${escHtml(code.trim())}</code></pre>`));
 
-  // Inline code
+  // Inline code: `code`
   text = text.replace(/`([^`\n]+)`/g, (_, c) => ph(`<code>${escHtml(c)}</code>`));
 
-  // Headers
-  for (let h = 6; h >= 1; h--) {
-    const re = new RegExp(`^#{${h}}\\s+(.+)$`, 'gm');
-    text = text.replace(re, (_, t) => `<strong>${t.trim()}</strong>`);
-  }
+  // Links: <url|text> or bare <url>
+  text = text.replace(/<([^|>\s]+)\|([^>]+)>/g, (_, url, label) =>
+    ph(`<a href="${escHtml(url)}" target="_blank">${escHtml(label)}</a>`));
+  text = text.replace(/<(https?:\/\/[^>]+)>/g, (_, url) =>
+    ph(`<a href="${escHtml(url)}" target="_blank">${escHtml(url)}</a>`));
 
-  // Bold
-  text = text.replace(/\*\*(.+?)\*\*/gs, '<strong>$1</strong>');
-  text = text.replace(/__(.+?)__/gs, '<strong>$1</strong>');
+  // Bold: *text*
+  text = text.replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
 
-  // Italic
-  text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
-  text = text.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em>$1</em>');
+  // Italic: _text_
+  text = text.replace(/(?<!_)_([^_\n]+)_(?!_)/g, '<em>$1</em>');
 
-  // Strikethrough
-  text = text.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  // Strikethrough: ~text~
+  text = text.replace(/~([^~\n]+)~/g, '<del>$1</del>');
 
-  // Links
-  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+  // Blockquotes: > text
+  text = text.replace(/^&gt;\s?(.+)$/gm, '<blockquote>$1</blockquote>');
+  text = text.replace(/^>\s?(.+)$/gm, '<blockquote>$1</blockquote>');
 
-  // Unordered lists (simple single-level)
-  text = text.replace(/((?:^[ \t]*[-*+]\s+.+\n?)+)/gm, (block) => {
-    const items = block.trim().split('\n').map(l => `<li>${l.replace(/^[ \t]*[-*+]\s+/, '')}</li>`).join('');
-    return `<ul style="padding-left:20px;margin:4px 0">${items}</ul>`;
+  // Bullet lists: • item
+  text = text.replace(/((?:^•\s+.+\n?)+)/gm, (block) => {
+    const items = block.trim().split('\n').map(l => `<li>${l.replace(/^•\s+/, '')}</li>`).join('');
+    return `<ul style="padding-left:20px;margin:4px 0;list-style:disc">${items}</ul>`;
   });
 
-  // Ordered lists
+  // Ordered lists: 1. item
   text = text.replace(/((?:^\d+\.\s+.+\n?)+)/gm, (block) => {
     const items = block.trim().split('\n').map(l => `<li>${l.replace(/^\d+\.\s+/, '')}</li>`).join('');
     return `<ol style="padding-left:20px;margin:4px 0">${items}</ol>`;
   });
-
-  // Blockquotes
-  text = text.replace(/^>\s?(.+)$/gm, '<blockquote>$1</blockquote>');
-
-  // Horizontal rules
-  text = text.replace(/^[-*_]{3,}$/gm, '<hr style="border-color:#383b40;margin:8px 0">');
 
   // Paragraphs / newlines
   text = text.replace(/\n\n/g, '</p><p style="margin:6px 0">');
@@ -585,7 +578,7 @@ function update() {
   outputEl.textContent = slack;
 
   if (currentTab === 'preview') {
-    previewEl.innerHTML = markdownToHtml(md);
+    previewEl.innerHTML = slackMrkdwnToHtml(slack);
   }
 
   // Stats
@@ -604,7 +597,7 @@ function switchTab(tab, el) {
   el.classList.add('active');
   document.getElementById('tab-mrkdwn').style.display = tab === 'mrkdwn' ? 'flex' : 'none';
   document.getElementById('tab-preview').style.display = tab === 'preview' ? 'flex' : 'none';
-  if (tab === 'preview') previewEl.innerHTML = markdownToHtml(inputEl.value);
+  if (tab === 'preview') previewEl.innerHTML = slackMrkdwnToHtml(markdownToSlack(inputEl.value));
 }
 
 function copyOutput() {
